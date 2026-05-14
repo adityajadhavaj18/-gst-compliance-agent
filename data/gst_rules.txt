@@ -1,0 +1,14 @@
+# General Rules
+1. Every B2B invoice must contain both the Supplier GSTIN and the Buyer GSTIN.
+2. If the Supplier and Buyer are in the same state (first 2 digits of GSTIN match), CGST and SGST must be applied. The rates for CGST and SGST must be equal.
+3. If the Supplier and Buyer are in different states, IGST must be applied.
+4. E-invoicing is mandatory for businesses with an aggregate turnover exceeding Rs. 5 Crore in any preceding financial year from 2017-18 onwards.
+
+# HSN/SAC Guidelines
+- HSN code 9983 is for IT, design, and engineering services.
+- HSN code 8471 is for automatic data processing machines and units (Laptops, Computers).
+- HSN code 8517 is for telephones for cellular networks or for other wireless networks.
+
+# Tax Calculation
+- The tax amount must exactly equal the base amount multiplied by the tax rate.
+- The total invoice amount must equal the sum of all base amounts plus all tax amounts.

@@ -1,91 +1,49 @@
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, computed_field
-from typing import Literal, Annotated
-import pickle
-import pandas as pd
+import streamlit as st
+import os
+from src.graph import run_workflow
 
-# import the ml model
-with open('model.pkl', 'rb') as f:
-    model = pickle.load(f)
+st.set_page_config(page_title="GST Compliance Agent", layout="wide")
 
-app = FastAPI()
+st.title("AI-Powered GST Compliance & Invoice Validation Agent")
+st.markdown("Upload an invoice to automatically extract data, validate tax math, check HSN classifications, and verify GST rules compliance using RAG.")
 
-tier_1_cities = ["Mumbai", "Delhi", "Bangalore", "Chennai", "Kolkata", "Hyderabad", "Pune"]
-tier_2_cities = [
-    "Jaipur", "Chandigarh", "Indore", "Lucknow", "Patna", "Ranchi", "Visakhapatnam", "Coimbatore",
-    "Bhopal", "Nagpur", "Vadodara", "Surat", "Rajkot", "Jodhpur", "Raipur", "Amritsar", "Varanasi",
-    "Agra", "Dehradun", "Mysore", "Jabalpur", "Guwahati", "Thiruvananthapuram", "Ludhiana", "Nashik",
-    "Allahabad", "Udaipur", "Aurangabad", "Hubli", "Belgaum", "Salem", "Vijayawada", "Tiruchirappalli",
-    "Bhavnagar", "Gwalior", "Dhanbad", "Bareilly", "Aligarh", "Gaya", "Kozhikode", "Warangal",
-    "Kolhapur", "Bilaspur", "Jalandhar", "Noida", "Guntur", "Asansol", "Siliguri"
-]
+api_key = st.sidebar.text_input("Gemini API Key", type="password")
+if api_key:
+    os.environ["GOOGLE_API_KEY"] = api_key
 
-# pydantic model to validate incoming data
-class UserInput(BaseModel):
+uploaded_file = st.file_uploader("Upload Invoice (Image/PDF)", type=["png", "jpg", "jpeg", "pdf"])
 
-    age: Annotated[int, Field(..., gt=0, lt=120, description='Age of the user')]
-    weight: Annotated[float, Field(..., gt=0, description='Weight of the user')]
-    height: Annotated[float, Field(..., gt=0, lt=2.5, description='Height of the user')]
-    income_lpa: Annotated[float, Field(..., gt=0, description='Annual salary of the user in lpa')]
-    smoker: Annotated[bool, Field(..., description='Is user a smoker')]
-    city: Annotated[str, Field(..., description='The city that the user belongs to')]
-    occupation: Annotated[Literal['retired', 'freelancer', 'student', 'government_job',
-       'business_owner', 'unemployed', 'private_job'], Field(..., description='Occupation of the user')]
-    
-    @computed_field
-    @property
-    def bmi(self) -> float:
-        return self.weight/(self.height**2)
-    
-    @computed_field
-    @property
-    def lifestyle_risk(self) -> str:
-        if self.smoker and self.bmi > 30:
-            return "high"
-        elif self.smoker or self.bmi > 27:
-            return "medium"
-        else:
-            return "low"
-        
-    @computed_field
-    @property
-    def age_group(self) -> str:
-        if self.age < 25:
-            return "young"
-        elif self.age < 45:
-            return "adult"
-        elif self.age < 60:
-            return "middle_aged"
-        return "senior"
-    
-    @computed_field
-    @property
-    def city_tier(self) -> int:
-        if self.city in tier_1_cities:
-            return 1
-        elif self.city in tier_2_cities:
-            return 2
-        else:
-            return 3
-
-@app.post('/predict')
-def predict_premium(data: UserInput):
-
-    input_df = pd.DataFrame([{
-        'bmi': data.bmi,
-        'age_group': data.age_group,
-        'lifestyle_risk': data.lifestyle_risk,
-        'city_tier': data.city_tier,
-        'income_lpa': data.income_lpa,
-        'occupation': data.occupation
-    }])
-
-    prediction = model.predict(input_df)[0]
-
-    return JSONResponse(status_code=200, content={'predicted_category': prediction})
-
-
-
-
-
+if uploaded_file and api_key:
+    if st.button("Analyze Invoice"):
+        with st.spinner("Agents are processing the invoice..."):
+            try:
+                # Basic mime type handling
+                mime_type = "image/jpeg"
+                if uploaded_file.name.lower().endswith(".png"):
+                    mime_type = "image/png"
+                elif uploaded_file.name.lower().endswith(".pdf"):
+                    mime_type = "application/pdf"
+                
+                # We need to make sure the pdf is parsed correctly by gemini. 
+                # Gemini vision supports application/pdf natively now.
+                file_bytes = uploaded_file.read()
+                
+                result = run_workflow(file_bytes, mime_type)
+                
+                st.success("Analysis Complete!")
+                
+                # Display Results
+                col1, col2 = st.columns(2)
+                
+                with col1:
+                    st.subheader("Extracted JSON Data")
+                    st.json(result["invoice_data"].model_dump())
+                    
+                with col2:
+                    st.subheader("Compliance Report Generator Output")
+                    st.markdown(result["final_report"])
+                    
+            except Exception as e:
+                st.error(f"An error occurred: {e}")
+elif uploaded_file and not api_key:
+    st.warning("Please enter your Gemini API Key in the sidebar.")
